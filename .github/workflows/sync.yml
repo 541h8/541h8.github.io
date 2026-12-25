@@ -18,7 +18,7 @@ jobs:
       - name: Fetch latest page
         run: |
           set -e
-          curl -fL --retry 3 --retry-delay 5 --max-time 180 "https://aka.doubaocdn.com/s/xL3ffo2a59" -o index.html
+          curl -fL --retry 3 --retry-delay 5 --max-time 300 "https://aka.doubaocdn.com/s/bDXfr2nrUj" -o index.html
           test "$(wc -c < index.html)" -gt 50000
           wc -c index.html
 
