@@ -22,28 +22,41 @@ jobs:
           test "$(wc -c < source.html)" -gt 50000
           wc -c source.html
 
-      - name: Split embedded audio into separate files
+      - name: Optimize (external audio + text layout fix)
         run: |
           set -e
           python3 - <<'PY'
           import re, base64, os
           s = open('source.html', encoding='utf-8').read()
+
+          # 1) 音频外置
           os.makedirs('assets', exist_ok=True)
           count = {'i': 0}
           def rep(m):
               count['i'] += 1
               name = 'assets/audio-%d.mp3' % count['i']
               b64 = m.group(1)
-              data = base64.b64decode(b64 + '=' * (-len(b64) % 4))
-              open(name, 'wb').write(data)
+              open(name, 'wb').write(base64.b64decode(b64 + '=' * (-len(b64) % 4)))
               return name
-          out = re.sub(r'data:audio/mpeg;base64,([A-Za-z0-9+/=]+)', rep, s)
-          open('index.html', 'w', encoding='utf-8').write(out)
-          print('extracted audio:', count['i'])
-          print('html KB:', len(out.encode()) // 1024)
+          s = re.sub(r'data:audio/mpeg;base64,([A-Za-z0-9+/=]+)', rep, s)
+
+          # 2) 修正文字重叠：落款/收件人上移到树上方空旷区
+          pairs = [
+              ('left:50%;bottom:13%;width:80%', 'left:50%;bottom:74%;width:80%'),
+              ('left:50%;bottom:13%;width:76%', 'left:50%;bottom:74%;width:76%'),
+              ('.card-footer{position:absolute;z-index:3;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));',
+               '.card-footer{position:absolute;z-index:3;left:50%;bottom:25%;'),
+          ]
+          for old, new in pairs:
+              assert s.count(old) == 1, 'anchor not found: ' + old
+              s = s.replace(old, new)
+
+          open('index.html', 'w', encoding='utf-8').write(s)
+          print('audio:', count['i'], 'html KB:', len(s.encode()) // 1024)
+          assert 'bottom:13%' not in s
           PY
           rm -f source.html
-          ls -l index.html assets | head -10
+          ls -l index.html assets | head -8
 
       - name: Commit if changed
         run: |
@@ -51,6 +64,6 @@ jobs:
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "perf: split embedded audio out of html [skip ci]"
+            git commit -m "fix: avoid text overlap on share card [skip ci]"
             git push
           fi
